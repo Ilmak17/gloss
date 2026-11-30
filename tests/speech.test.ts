@@ -109,11 +109,12 @@ test("a transcript that mostly misses the passage highlights nothing", () => {
   assert.deepEqual(transcriptWordsWithTiming("The harbor was quiet that morning, and still.", heard), []);
 });
 
-test("listening opens on a short passage from the sentence being started, then reads in full passages", () => {
-  const text = "One two three. Four five six seven. Eight nine ten eleven twelve. Thirteen fourteen.";
-  const parts = openingChunks(text, text.indexOf("five"), 40, 1000);
-  assert.deepEqual(parts.map(p => p.text), ["Four five six seven.", "Eight nine ten eleven twelve. Thirteen fourteen."]);
+test("listening opens on short passages from the sentence being started, then reads in full passages", () => {
+  const text = "One two three. Four five six seven. Eight nine ten eleven twelve. Thirteen fourteen. Fifteen sixteen. Seventeen eighteen.";
+  const parts = openingChunks(text, text.indexOf("five"), [40, 50], 1000);
+  assert.deepEqual(parts.map(p => p.text), ["Four five six seven.", "Eight nine ten eleven twelve. Thirteen fourteen.", "Fifteen sixteen. Seventeen eighteen."]);
   for (const p of parts) assert.equal(p.text, text.slice(p.start, p.end));
+  assert.deepEqual(openingChunks("Short one.", 0, [40, 50], 1000).map(p => p.text), ["Short one."]);
 });
 
 test("a heading too short to transcribe is timed across its clip by word length", () => {

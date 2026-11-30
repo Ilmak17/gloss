@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { indexArticle } from "../lib/doc";
+import { pcmToWav } from "../lib/speko";
 import { holdListening, listeningSessionId, nudgeRate, pauseListening, resumeAfterStudy, resumeListening, seekListening, skipSentence, startListening, stopListening, useListen } from "../lib/listening";
 
 test("study interruptions preserve audio and cannot revive an obsolete session", async t => {
@@ -331,6 +332,31 @@ test("study interruptions preserve audio and cannot revive an obsolete session",
     const book = indexArticle({ id: "midway-test", title: "Book", blocks: [{ id: "p", type: "p", runs: [{ text: prose }] }] });
     startListening(book, "p", prose.indexOf("begins")); await settle();
     assert.deepEqual(requested, ["The page begins in this one. And it goes on from there."]);
+    stopListening();
+  });
+
+  await t.test("the voice breathes between paragraphs and longer around titles, never inside a paragraph", async () => {
+    const wav = pcmToWav(new Uint8Array(4800), 24000);
+    t.mock.method(globalThis, "fetch", async () => Response.json({ audio: Buffer.from(wav).toString("base64"), words: [], mimeType: "audio/wav" }));
+    const seconds: number[] = [];
+    const made = URL.createObjectURL;
+    t.mock.method(URL, "createObjectURL", (blob: Blob) => { seconds.push(Math.round((blob.size - wav.length) / 48000 * 100) / 100); return made.call(URL, blob); });
+    const long = Array.from({ length: 40 }, (_, i) => `Sentence number ${i + 1} of a long paragraph goes on.`).join(" ");
+    const book = indexArticle({ id: "pause-test", title: "Book", blocks: [
+      { id: "title", type: "h2", runs: [{ text: "Choices" }] },
+      { id: "short", type: "p", runs: [{ text: "One short paragraph." }] },
+      { id: "long", type: "p", runs: [{ text: long }] },
+      { id: "next", type: "h2", runs: [{ text: "Another" }] },
+      { id: "last", type: "p", runs: [{ text: "The end." }] },
+    ] });
+    startListening(book, "title"); await settle();
+    for (let i = 0; i < 12; i++) { (a as unknown as { onended?: () => void }).onended?.(); await settle(); }
+    const [afterTitle, afterParagraph, ...rest] = seconds;
+    const inside = rest.slice(0, -3), [beforeTitle, afterNext, last] = rest.slice(-3);
+    assert.ok(afterParagraph > 0, "a paragraph ends with a breath");
+    assert.ok(afterTitle > afterParagraph && beforeTitle > afterParagraph && afterNext === afterTitle, "titles stand apart");
+    assert.ok(inside.length >= 1 && inside.every(x => x === 0), "no pause where a long paragraph is cut");
+    assert.equal(last, 0);
     stopListening();
   });
 });

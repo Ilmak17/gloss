@@ -7,8 +7,9 @@ import type { Block } from "./article";
 import { readApiKey } from "./ask";
 import type { DocIndex } from "./doc";
 import { openingChunks, sentenceStarts, sentenceStep, speechChunks, type TimedWord } from "./speech";
-import { OPENING_CHARS, PASSAGE_CHARS } from "./voice";
+import { OPENING_CHARS, PASSAGE_CHARS, PAUSES } from "./voice";
 import { readVoiceSettings } from "./voice-settings";
+import { appendSilence } from "./wav";
 
 /**
  * Read aloud. The text is spoken a passage at a time from where you are, on
@@ -97,7 +98,14 @@ function prepareAfter(i: number, count: number) {
   }
 }
 
-async function fetchSpeech(text: string, signal?: AbortSignal): Promise<SpeechAudio> {
+/** How long the voice rests after a passage: not inside a paragraph, longer around titles. */
+function pauseAfter(i: number): number {
+  const next = items[i + 1];
+  if (!next || next.block === items[i].block) return 0;
+  return items[i].title ? PAUSES.afterTitle : next.title ? PAUSES.beforeTitle : PAUSES.paragraph;
+}
+
+async function fetchSpeech(text: string, pause: number, signal?: AbortSignal): Promise<SpeechAudio> {
   const voice = readVoiceSettings();
   const r = await fetch("/api/speak", {
     method: "POST",
@@ -111,7 +119,8 @@ async function fetchSpeech(text: string, signal?: AbortSignal): Promise<SpeechAu
   }
   if (r.headers.get("content-type")?.includes("application/json")) {
     const data = await r.json() as { audio: string; words: TimedWord[]; mimeType?: string; cache?: string };
-    return { blob: new Blob([Uint8Array.from(atob(data.audio), c => c.charCodeAt(0))], { type: data.mimeType || "audio/mpeg" }), words: data.words, cache: data.cache };
+    const bytes = appendSilence(Uint8Array.from(atob(data.audio), c => c.charCodeAt(0)), pause);
+    return { blob: new Blob([bytes as BlobPart], { type: data.mimeType || "audio/mpeg" }), words: data.words, cache: data.cache };
   }
   return { blob: await r.blob(), words: [] };
 }
@@ -122,7 +131,7 @@ function clip(i: number): Promise<Clip> {
     const signal = ctrl?.signal;
     const requestSession = session;
     const item = items[i];
-    p = fetchSpeech(item.text, signal).then(result => {
+    p = fetchSpeech(item.text, pauseAfter(i), signal).then(result => {
       if (requestSession !== session || signal?.aborted) throw new DOMException("Stopped", "AbortError");
       const url = URL.createObjectURL(result.blob);
       urls.set(i, url);
@@ -188,19 +197,19 @@ export function startListening(ix: DocIndex, fromBlock: string | null, fromOffse
   const blocks = ix.article.blocks;
   const at = Math.max(0, fromBlock ? blocks.findIndex((b) => b.id === fromBlock) : 0);
   items = [];
-  let opening = true;
+  let opening = OPENING_CHARS;
   for (const b of blocks.slice(at)) {
     if (!SPOKEN_BLOCKS.has(b.type)) continue;
     const t = blockText(b);
     if (!t) continue;
     const from = b.id === fromBlock ? initialOffset : 0;
-    const chunks = opening ? openingChunks(t, from, OPENING_CHARS, PASSAGE_CHARS) : speechChunks(t, PASSAGE_CHARS);
+    const chunks = opening.length ? openingChunks(t, from, opening, PASSAGE_CHARS) : speechChunks(t, PASSAGE_CHARS);
     for (const c of chunks) {
       if (b.id === fromBlock && c.end <= initialOffset) continue;
       items.push({ block: b.id, text: c.text, start: c.start, title: b.type === "h2" || b.type === "h3" });
     }
-    // Headings pass by; the first stretch of prose long enough to wait for opens short.
-    if (chunks[0] && t.length - chunks[0].start > OPENING_CHARS) opening = false;
+    // Headings pass by; the first stretches of prose long enough to wait for open short.
+    if (chunks[0] && t.length - chunks[0].start > OPENING_CHARS[0]) opening = opening.slice(chunks.length);
   }
   if (!items.length) return;
   if (items[0].block !== fromBlock) initialOffset = 0;

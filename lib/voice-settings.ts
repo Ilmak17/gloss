@@ -1,4 +1,4 @@
-import { KOKORO_VOICE, SPEKO_VOICE } from "./voice";
+import { KOKORO_VOICE, SPEKO_VOICE, SPEKO_VOICES } from "./voice";
 export type VoiceProvider = "kokoro" | "elevenlabs" | "together" | "speko";
 export type VoiceSettings = { provider: VoiceProvider; apiKey: string; voiceId: string };
 type Profile = Pick<VoiceSettings, "apiKey" | "voiceId">;
@@ -25,7 +25,9 @@ export function readVoiceSettings(provider?: VoiceProvider): VoiceSettings {
   const value = saved();
   provider ??= value.provider;
   const p = profile(value.profiles[provider]);
-  return { provider, ...p, voiceId: p.voiceId || (provider === "kokoro" ? KOKORO_VOICE : provider === "speko" ? SPEKO_VOICE : "") };
+  // A narrator no longer offered gives way to the book narrator.
+  if (provider === "speko" && !SPEKO_VOICES.some(v => v.id === p.voiceId)) p.voiceId = SPEKO_VOICE;
+  return { provider, ...p, voiceId: p.voiceId || (provider === "kokoro" ? KOKORO_VOICE : "") };
 }
 export function saveVoiceSettings(value: VoiceSettings) {
   const current = saved();

@@ -45,17 +45,21 @@ export function speechChunks(text: string, max = 1200): { text: string; start: n
 }
 
 /**
- * A listening session's passages through the block it starts in. The first begins
- * at the sentence holding `from` and stays within `opening` characters, so the voice
- * starts within seconds; the rest are full passages of up to `max`.
+ * A listening session's passages through the block it starts in. They begin at the
+ * sentence holding `from`; the first ones stay within `opening` characters each, so the
+ * voice starts within seconds and goes on; the rest are full passages of up to `max`.
  */
-export function openingChunks(text: string, from: number, opening: number, max: number): { text: string; start: number; end: number }[] {
-  const at = sentenceStarts(text).findLast(s => s <= from) ?? 0;
+export function openingChunks(text: string, from: number, opening: number[], max: number): { text: string; start: number; end: number }[] {
+  let at = sentenceStarts(text).findLast(s => s <= from) ?? 0;
   const shift = (by: number) => (c: { text: string; start: number; end: number }) => ({ text: c.text, start: c.start + by, end: c.end + by });
-  const head = speechChunks(text.slice(at), opening)[0];
-  if (!head) return [];
-  const first = shift(at)(head);
-  return [first, ...speechChunks(text.slice(first.end), max).map(shift(first.end))];
+  const out = [];
+  for (const size of opening) {
+    const head = speechChunks(text.slice(at), size)[0];
+    if (!head) return out;
+    out.push(shift(at)(head));
+    at += head.end;
+  }
+  return [...out, ...speechChunks(text.slice(at), max).map(shift(at))];
 }
 
 /** Refuse normalized or mismatched text: guessed offsets would mark the wrong words. */
