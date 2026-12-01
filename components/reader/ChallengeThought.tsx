@@ -4,17 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Compone
 import { Check, Copy, X } from "lucide-react";
 import { ANGLES, afterPause, doubtParts, openPrompts, toggleAngle, withDoubtText } from "@/lib/challenge-prompts";
 import { composeDiscussionQuestion, discussionQuestion } from "@/lib/discussion-options";
-import { pauseListening, resumeAfterStudy, useListen } from "@/lib/listening";
+import { resumeAfterStudy, useListen } from "@/lib/listening";
 import { keepInRotation, retire } from "@/lib/review";
 import { studyContext } from "@/lib/study";
 import { useStore, type Gloss } from "@/lib/store";
-import { placeThought, type ThoughtPlacement } from "@/lib/thought-placement";
 import { useReader } from "./context";
+import { useMarginThought } from "./useMarginThought";
 
 /** How long the reader pauses in writing before the next question comes. */
 const PAUSE_MS = 600;
-/** Closing: the thought fades while the pencil line folds into the margin dot. */
-const LEAVE_MS = 240;
 
 /** A writing line that grows with its text, and refits when the thought changes width. */
 function Answer(props: ComponentProps<"textarea">) {
@@ -45,15 +43,11 @@ function Answer(props: ComponentProps<"textarea">) {
 export function ChallengeThought({ gloss }: { gloss: Gloss }) {
   const { ix } = useReader();
   const update = useStore(s => s.updateGloss);
-  const setUI = useStore(s => s.setUI);
   const studyPaused = useListen(s => s.studyPaused);
-  const card = useRef<HTMLElement>(null);
-  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [place, setPlace] = useState<ThoughtPlacement | null>(null);
-  const [leaving, setLeaving] = useState(false);
   const [copy, setCopy] = useState<"idle" | "done" | "failed">("idle");
   const [packet, setPacket] = useState("");
   const id = gloss.id;
+  const { card, place, leaving, close } = useMarginThought({ id, at: gloss.at });
   const { detail } = discussionQuestion(gloss.question ?? "");
   const doubt = doubtParts(detail);
   const claim = gloss.reflection?.claim ?? "";
@@ -65,33 +59,6 @@ export function ChallengeThought({ gloss }: { gloss: Gloss }) {
   const repeat = !!gloss.review && !gloss.review.off;
   const written = !!(claim.trim() || detail.trim() || stand.trim());
 
-  const close = useCallback(() => {
-    if (leaveTimer.current) return;
-    setLeaving(true);
-    const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    leaveTimer.current = setTimeout(() => {
-      if (useStore.getState().activeGloss === id) setUI({ activeGloss: null });
-    }, quick ? 0 : LEAVE_MS);
-  }, [id, setUI]);
-  useEffect(() => () => clearTimeout(leaveTimer.current), []);
-  // Escape closes it from anywhere on the page, unless something on top of it takes the key first.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".lens, [role=dialog], [role=menu], dialog[open]")) return;
-      close();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [close]);
-
-  // Opening: listening pauses; focus returns to where it was once the thought closes.
-  useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    pauseListening(true);
-    return () => {
-      if (before?.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus({ preventScroll: true });
-    };
-  }, [id]);
   // Once placed (it is hidden while measured, and hidden fields take no focus), a fresh thought puts the caret in the first answer.
   const placed = !!place;
   useEffect(() => {
@@ -99,7 +66,7 @@ export function ChallengeThought({ gloss }: { gloss: Gloss }) {
     const target = document.getElementById(`challenge-claim-${id}`) as HTMLTextAreaElement | null;
     if (target && !target.value.trim()) target.focus({ preventScroll: true });
     else card.current?.focus({ preventScroll: true });
-  }, [placed, id]);
+  }, [placed, id, card]);
 
   // The next question comes after a short pause, once the last one has an answer.
   useEffect(() => {
@@ -107,45 +74,6 @@ export function ChallengeThought({ gloss }: { gloss: Gloss }) {
     const t = setTimeout(() => setShown(s => afterPause(s, { claim, doubt: detail, stand })), PAUSE_MS);
     return () => clearTimeout(t);
   }, [claim, detail, stand, shown]);
-
-  // Follow the passage: on scroll, resize, page turns and as the thought grows.
-  useLayoutEffect(() => {
-    let frame = 0;
-    let hadRule = false;
-    const measure = () => {
-      frame = 0;
-      const marks = [...document.querySelectorAll<HTMLElement>(`.prose-read .m-gloss[data-g~="${CSS.escape(id)}"]`)];
-      const block = !marks.length && gloss.at ? document.querySelector<HTMLElement>(`.prose-read [data-block="${CSS.escape(gloss.at)}"] .blk-text`) : null;
-      const lines = [...marks, ...(block ? [block] : [])].flatMap(el => [...el.getClientRects()]);
-      const stage = document.querySelector<HTMLElement>(".book-stage");
-      const text = stage ?? document.querySelector<HTMLElement>(".prose-read");
-      if (!text) return;
-      const topbar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 0;
-      const column = text.getBoundingClientRect();
-      const next = placeThought({
-        lines, column,
-        view: { width: document.documentElement.clientWidth, height: window.innerHeight },
-        minTop: stage ? column.top : topbar + 16,
-        height: card.current?.offsetHeight,
-      });
-      // A book page turned away from the passage takes its thought with it.
-      if (stage && hadRule && !next.rule) { close(); return; }
-      hadRule ||= !!next.rule;
-      setPlace(next);
-    };
-    const soon = () => { frame ||= requestAnimationFrame(measure); };
-    measure();
-    window.addEventListener("resize", soon);
-    window.addEventListener("scroll", soon, true);
-    const observer = new ResizeObserver(soon);
-    if (card.current) observer.observe(card.current);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", soon);
-      window.removeEventListener("scroll", soon, true);
-      observer.disconnect();
-    };
-  }, [id, gloss.at, close]);
 
   const edit = (key: "claim" | "takeaway" | "openQuestion", value: string) => {
     update(ix.article.id, id, g => ({ ...g, reflection: { ...g.reflection, [key]: value } }));

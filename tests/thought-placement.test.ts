@@ -60,3 +60,9 @@ test("an article's narrower margin still holds the thought beside the text", () 
   const place = placeThought({ lines: [{ left: 474, right: 1130, top: 412, bottom: 442 }], column: article, view: { width: 1440, height: 860 }, minTop: 76 });
   assert.deepEqual(place.card, { mode: "margin", left: 1198, top: 412, width: 218, maxHeight: 432 });
 });
+
+test("what Codex writes keeps its pencil on the right, beside its card", () => {
+  const place = placeThought({ lines: passage, column, view, minTop: 24, side: "right", maxWidth: 300 });
+  assert.deepEqual(place.rule, { left: 951, top: 200, height: 58, fold: 8 });
+  assert.equal(place.card.mode === "margin" && place.card.width, 300);
+});

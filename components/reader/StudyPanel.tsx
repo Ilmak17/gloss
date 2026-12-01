@@ -7,6 +7,7 @@ import { DISCUSSION_OPTIONS, discussionQuestion, composeDiscussionQuestion, type
 import { studyContext } from "@/lib/study";
 import { useGlosses, useStore, type Gloss } from "@/lib/store";
 import { ChallengeThought } from "./ChallengeThought";
+import { CodexCard } from "./CodexCard";
 import { Answer } from "./Answer";
 import { useReader } from "./context";
 
@@ -17,6 +18,7 @@ export function StudyPanel() {
   const glosses = useGlosses(ix.article.id);
   const g = glosses.find(g => g.id === active);
   if (!g || notebook) return null;
+  if (g.codex) return <CodexCard key={g.id} gloss={g} />;
   return discussionQuestion(g.question ?? "").mode === "challenge"
     ? <ChallengeThought key={g.id} gloss={g} /> : <Discussion key={g.id} gloss={g} />;
 }

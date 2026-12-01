@@ -2005,6 +2005,13 @@ a.desk-tile:focus-visible {
 ::highlight(speech) {
   background-color: var(--speech);
 }
+/* Words a Codex card explains, while it is open. */
+::highlight(codex-term) {
+  text-decoration: underline dotted 1.5px var(--rubric);
+}
+::highlight(codex-term-on) {
+  background-color: var(--rubric-wash-strong);
+}
 
 /* Study room: the page keeps its reading measure as discussion opens beside it. */
 .study-reader { --study-left: 208px; --study-right: 0px; --study-accent: var(--ink); }
@@ -2577,4 +2584,79 @@ button.fig-trigger:focus-visible { outline:2px solid var(--ink-2); outline-offse
 }
 @media (prefers-reduced-motion: reduce) {
   .challenge-rule, .challenge-thought, .challenge-prompt.is-new, .challenge-dot, .challenge-dot-mark, .m-gloss.is-challenge.is-gloss-active { animation: none; }
+}
+
+/* Codex in the margin: no box, the book's own type, level with its passage.
+   The pencil draws down the passage while Codex reads, then its words come in
+   like ink. Closed, the card keeps one line in the margin. */
+.codex-rule { position: fixed; z-index: 2; width: 1.5px; border-radius: 1px; background: var(--rubric); transform-origin: top; pointer-events: none; animation: codex-settle .35s var(--ease-out) both; }
+.codex-rule.is-reading { animation: codex-draw 5s cubic-bezier(.16, .6, .5, 1) both; }
+.codex-rule.is-leaving { transition: opacity .16s; opacity: 0; }
+@keyframes codex-draw { from { transform: scaleY(0); } to { transform: scaleY(.88); } }
+@keyframes codex-settle { from { transform: scaleY(.7); } }
+
+.codex-card { position: fixed; z-index: 45; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 22px 12px 0; color: var(--ink); font-family: var(--font-book); outline: none; transition: opacity .16s; }
+/* Its first line sits on the passage's; while it grows near the foot of the window it lifts. */
+.codex-card.is-beside { padding-top: 5px; }
+.codex-card[aria-busy=true] { transition: top .3s var(--ease-out), opacity .16s; }
+.codex-card.is-over { top: 72px; right: 16px; width: min(360px, calc(100% - 32px)); max-height: calc(100% - 140px); padding: 16px 36px 14px 18px; background: var(--bg-raised); border: 1px solid var(--rule); border-radius: 14px; box-shadow: var(--shadow-pop); animation: challenge-in .24s var(--ease-out) both; }
+.codex-card.is-leaving { opacity: 0; pointer-events: none; }
+.codex-close { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 28px; height: 28px; margin: -2px -6px 0 0; border-radius: 7px; color: var(--ink-3); opacity: 0; transition: opacity .15s; }
+.codex-card:hover .codex-close, .codex-close:focus-visible, .codex-card.is-over .codex-close { opacity: 1; }
+.codex-card.is-over .codex-close { top: 12px; right: 14px; }
+.codex-close:hover { background: var(--bg-sunk); color: var(--ink); }
+@media (hover: none) { .codex-close { opacity: 1; } }
+
+.codex-answer, .codex-question { overflow-wrap: anywhere; }
+.codex-gist { font-size: 16px; line-height: 1.5; }
+.codex-why { margin-top: 12px; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
+.codex-question { margin-bottom: 8px; font-style: italic; font-size: 15px; line-height: 1.45; color: var(--ink-3); }
+.codex-question ~ .codex-answer .codex-gist { font-size: 15px; line-height: 1.55; }
+.codex-question ~ .codex-answer .codex-why { font-size: 15px; color: var(--ink); }
+.codex-answer + .codex-question { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.codex-reading { font-style: italic; font-size: 15px; line-height: 1.5; color: var(--ink-3); }
+.codex-error { font-size: 14.5px; line-height: 1.5; color: var(--rubric-text); }
+.codex-error button { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+.codex-error button:hover { color: var(--ink); }
+
+.codex-terms { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--rule); display: grid; gap: 7px; }
+.codex-terms div { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.codex-terms dt { display: inline; margin-right: .4em; font-style: italic; color: var(--ink); border-radius: 2px; transition: background-color .15s; }
+.codex-terms dt.is-linked { text-decoration: underline dotted 1.5px color-mix(in oklab, var(--rubric) 60%, transparent); text-underline-offset: .22em; }
+.codex-terms dt.is-hot { background: var(--rubric-wash-strong); }
+.codex-terms dd { display: inline; }
+
+.codex-word { animation: codex-ink .38s ease-out both; }
+@keyframes codex-ink { from { opacity: 0; filter: blur(1.5px); } }
+
+.codex-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; margin-top: 14px; font-family: var(--font-sans); font-size: 12px; animation: challenge-rise .25s .2s var(--ease-out) both; }
+.codex-foot > * { display: inline-flex; align-items: center; min-height: 30px; color: var(--ink-3); white-space: nowrap; transition: color .15s; }
+.codex-foot > *:hover { color: var(--ink); }
+.codex-foot [aria-pressed=true] { color: var(--rubric-text); }
+.codex-ask { margin-top: 12px; }
+.codex-ask input { width: 100%; padding: 4px 0 6px; border: 0; background: transparent; font-size: 15px; line-height: 1.5; color: var(--ink); box-shadow: 0 1px 0 var(--rule-strong); outline: none; }
+.codex-ask input:focus { box-shadow: 0 1.5px 0 var(--ink-3); }
+.codex-ask input::placeholder { color: var(--ink-4); }
+.codex-resume { margin-top: 4px; min-height: 28px; font-family: var(--font-sans); font-size: 12px; color: var(--ink-3); }
+.codex-resume:hover { color: var(--ink); }
+
+/* A closed card, right of the page: its dot, and its line where the margin has room. */
+.codex-mark { position: absolute; left: calc(100% - var(--book-bleed, 0px) + 9px); width: 6px; height: 6px; padding: 0; border: 0; pointer-events: auto; cursor: pointer; animation: challenge-dot-in .16s var(--ease-out) both; }
+.codex-mark::before { content: ""; position: absolute; left: 0; top: 0; width: 6px; height: 6px; border-radius: 3px; background: var(--rubric); }
+.codex-mark::after { content: ""; position: absolute; inset: -9px; }
+.codex-mark.has-line { height: 18px; margin-top: -6px; padding-left: 15px; text-align: left; }
+.codex-mark.has-line::before { top: 6px; }
+.codex-mark.has-line::after { inset: -5px 0; }
+.codex-mark span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-book); font-size: 13px; line-height: 18px; color: var(--ink-3); transition: color .15s; }
+.codex-mark:hover span, .codex-mark:focus-visible span { color: var(--ink); }
+.codex-mark.is-busy::before { animation: codex-pulse 1.4s ease-in-out infinite alternate; }
+.codex-mark.is-open { visibility: hidden; animation: none; }
+.codex-mark:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 3px; }
+@keyframes codex-pulse { to { opacity: .25; } }
+
+@media (max-width: 640px) {
+  .codex-card.is-over { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 60dvh; animation-name: challenge-up; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .codex-rule, .codex-rule.is-reading, .codex-card, .codex-card.is-over, .codex-word, .codex-foot, .codex-mark, .codex-mark::before { animation: none !important; transition: none; }
 }

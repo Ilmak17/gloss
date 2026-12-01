@@ -42,11 +42,14 @@ export function retire(h: { review?: Review }, now = Date.now()): Review {
   return { step: h.review?.step ?? 0, due: h.review?.due ?? now, last: now, off: true };
 }
 
+/** What a thought comes back to: the reader's own conclusion, or the card Codex wrote. */
+const conclusion = (g: Gloss) => g.reflection?.takeaway?.trim() || (g.codex ? g.turns[0]?.content.trim() : "");
+
 /** Only explicitly enrolled thoughts with a saved conclusion enter the review deck. */
 export function todaysThoughts(all: Gloss[], now = Date.now()): { deck: Gloss[]; done: number } {
   const today = startOfDay(now);
-  const enrolled = all.filter(g => g.review && !g.review.off && g.reflection?.takeaway?.trim());
-  const done = all.filter(g => g.review && g.review.last >= today && g.reflection?.takeaway?.trim()).length;
+  const enrolled = all.filter(g => g.review && !g.review.off && conclusion(g));
+  const done = all.filter(g => g.review && g.review.last >= today && conclusion(g)).length;
   const due = enrolled.filter(g => g.review!.last < today && g.review!.due <= now)
     .sort((a, b) => a.review!.due - b.review!.due);
   return { deck: due.slice(0, Math.max(0, DAILY - done)), done };

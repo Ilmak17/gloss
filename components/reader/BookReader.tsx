@@ -47,7 +47,7 @@ import { Block, type Mark } from "./Block";
 import { BookNavigation, type BookMark } from "./BookNavigation";
 import { ReaderContext, type ReaderApi } from "./context";
 import { BookPlayer, ListenButton } from "./Listen";
-import { discussionQuestion } from "@/lib/discussion-options";
+import { cardGist, isCodexCard, isInMargin } from "@/lib/codex-card";
 import { StudyPanel } from "./StudyPanel";
 import { Notebook } from "./Notebook";
 import { MarginNote } from "./MarginNote";
@@ -65,6 +65,12 @@ import { ChapterRecap } from "./ChapterRecap";
 import { SittingRecall } from "./SittingRecall";
 import { lastSitting, sittingStart } from "@/lib/sitting";
 import { pageDots, type ChallengeDot } from "@/lib/challenge-dots";
+
+/** Codex's card is only there to be read, so pages still turn under it. */
+const holdsNoPage = (articleId: string) => {
+  const { activeGloss, glosses } = useStore.getState();
+  return isCodexCard((glosses[articleId] ?? []).find(g => g.id === activeGloss));
+};
 
 export function BookReader({ article }: { article: Article }) {
   const ix = useMemo(() => indexArticle(article), [article]);
@@ -143,13 +149,17 @@ export function BookReader({ article }: { article: Article }) {
     const vp = viewport.current;
     if (!vp || !root) return;
     setChallengeDots(prev => {
-      const next = pageDots(vp.getBoundingClientRect(), [...root.querySelectorAll<HTMLElement>(".challenge-dot")].map(d => {
+      const page = vp.getBoundingClientRect();
+      const dots = [...root.querySelectorAll<HTMLElement>(".challenge-dot")].map(d => {
         const r = d.getBoundingClientRect();
         return { id: d.dataset.g ?? "", left: r.left, right: r.right, top: r.top, open: d.classList.contains("is-open") };
-      }));
+      });
+      // Codex writes on the other side of the page, so its dots are their own.
+      const cards = new Set((useStore.getState().glosses[article.id] ?? []).filter(isCodexCard).map(g => g.id));
+      const next = [...pageDots(page, dots.filter(d => !cards.has(d.id))), ...pageDots(page, dots.filter(d => cards.has(d.id)))];
       return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
     });
-  }, [root]);
+  }, [root, article.id]);
   const setUI = useStore((s) => s.setUI),
     setProgress = useStore((s) => s.setProgress);
   const audioBlock = useListen((s) => s.block),
@@ -357,6 +367,8 @@ export function BookReader({ article }: { article: Article }) {
     (direction: number) => {
       const vp = viewport.current;
       if (!vp || !blocks.length) return;
+      // A card stays with its page.
+      if (holdsNoPage(article.id)) setUI({ activeGloss: null });
       // Turning the page passes over the recall of last time.
       if (sitting) { closeSitting(); return; }
       if (recap !== null) {
@@ -386,7 +398,7 @@ export function BookReader({ article }: { article: Article }) {
         enterChapter(nextChapter, direction);
       }
     },
-    [page, pages, chapter, chapters, blocks, persist, recap, sitting, closeSitting, finishRecap, wantsRecap, enterChapter],
+    [page, pages, chapter, chapters, blocks, persist, recap, sitting, closeSitting, finishRecap, wantsRecap, enterChapter, article.id, setUI],
   );
   // The voice stops by itself at the end of a chapter that asks for a recap, and opens it.
   useEffect(() => {
@@ -416,7 +428,7 @@ export function BookReader({ article }: { article: Article }) {
     const wheel = (e: WheelEvent) => {
       const blocked = !!(
         e.defaultPrevented || e.buttons !== 0 || choosingStart ||
-        useStore.getState().activeGloss || useStore.getState().notebookOpen ||
+        (useStore.getState().activeGloss && !holdsNoPage(article.id)) || useStore.getState().notebookOpen ||
         document.querySelector('[role=dialog],dialog[open],[role=menu],.lens') ||
         window.getSelection()?.toString() ||
         (e.target as Element).closest('input,textarea,select,[contenteditable=true]')
@@ -428,7 +440,7 @@ export function BookReader({ article }: { article: Article }) {
     // React's passive wheel listener cannot suppress native horizontal scrolling.
     vp.addEventListener("wheel", wheel, { passive: false });
     return () => vp.removeEventListener("wheel", wheel);
-  }, [turn, choosingStart]);
+  }, [turn, choosingStart, article.id]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -439,7 +451,7 @@ export function BookReader({ article }: { article: Article }) {
         (e.target as HTMLElement).closest(
           "input,textarea,select,[contenteditable=true],[role=dialog]",
         ) ||
-        useStore.getState().activeGloss ||
+        (useStore.getState().activeGloss && !holdsNoPage(article.id)) ||
         useStore.getState().notebookOpen ||
         document.querySelector("[role=dialog],dialog[open]") ||
         window.getSelection()?.toString()
@@ -452,7 +464,7 @@ export function BookReader({ article }: { article: Article }) {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [turn]);
+  }, [turn, article.id]);
   useEffect(() => {
     if (!choosingStart) return;
     const cancel = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setChoosingStart(false); } };
@@ -488,7 +500,7 @@ export function BookReader({ article }: { article: Article }) {
     };
     for (const h of highlights)
       place(h.anchor, "hl", h.id, h.color, Boolean(h.note));
-    for (const g of glosses) if (g.anchor) place(g.anchor, "gloss", g.id, undefined, undefined, discussionQuestion(g.question ?? "").mode === "challenge");
+    for (const g of glosses) if (g.anchor) place(g.anchor, "gloss", g.id, undefined, undefined, isInMargin(g));
     if (pending) place(pending, "pending", "pending");
     return map;
   }, [blocks, ix, highlights, glosses, pending]);
@@ -572,7 +584,7 @@ export function BookReader({ article }: { article: Article }) {
     <ReaderContext.Provider value={api}>
       <title>{article.title}</title>
       <div
-        className={`book-reader study-reader hide-nums ${quiet ? "is-quiet" : ""} ${activeGloss && !notebookOpen && discussionQuestion(glosses.find(g => g.id === activeGloss)?.question ?? "").mode !== "challenge" ? "is-studying" : ""} ${notebookOpen ? "nb-open" : ""} ${choosingStart ? "is-picking-start" : ""}`}
+        className={`book-reader study-reader hide-nums ${quiet ? "is-quiet" : ""} ${activeGloss && !notebookOpen && !isInMargin(glosses.find(g => g.id === activeGloss)) ? "is-studying" : ""} ${notebookOpen ? "nb-open" : ""} ${choosingStart ? "is-picking-start" : ""}`}
       >
         <button type="button" className="book-controls-reveal" aria-label="Show reading controls" aria-controls="book-reading-controls" onPointerEnter={awaken} onFocus={awaken} onClick={awaken}><span aria-hidden>···</span></button>
         <header id="book-reading-controls" className="book-toolbar">
@@ -699,9 +711,19 @@ export function BookReader({ article }: { article: Article }) {
             </div>
           </div>
           <div ref={dotLayer} className="challenge-dots">
-            {challengeDots.map(d => <button key={d.id} type="button" className={`challenge-dot-mark${d.open ? " is-open" : ""}`}
-              style={{ left: d.left, top: d.top }} aria-label="Reopen your challenge" title="Your challenge"
-              onClick={() => setUI({ activeGloss: d.id, activeHighlight: null })} />)}
+            {challengeDots.map(d => {
+              const card = glosses.find(g => g.id === d.id && isCodexCard(g));
+              const reopen = () => setUI({ activeGloss: d.id, activeHighlight: null });
+              if (!card) return <button key={d.id} type="button" className={`challenge-dot-mark${d.open ? " is-open" : ""}`}
+                style={{ left: d.left, top: d.top }} aria-label="Reopen your challenge" title="Your challenge" onClick={reopen} />;
+              // A closed card keeps its line in the margin; with no room there, its dot.
+              const width = Math.min(260, marginRoom - 48);
+              const line = width >= 120 && !activeGloss && !notebookOpen && !(noteHere && notePlace.mode === "margin");
+              return <button key={d.id} type="button" className={`codex-mark${line ? " has-line" : ""}${d.open ? " is-open" : ""}${card.turns.at(-1)?.streaming ? " is-busy" : ""}`}
+                style={{ top: d.top, ...(line ? { width } : {}) }} aria-label={`Reopen Codex’s card: ${cardGist(card)}`} title={line ? undefined : cardGist(card)} onClick={reopen}>
+                {line && <span>{cardGist(card)}</span>}
+              </button>;
+            })}
           </div>
           {recap !== null && chapters[recap] && <ChapterRecap key={recap} articleId={article.id} book={article.title}
             chapter={chapters[recap]} saved={chapterRecap(glosses, chapters[recap])} byVoice={held !== null} onDone={finishRecap} />}

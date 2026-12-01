@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile, rename, readdir, lstat } from "node:fs/prom
 import { dirname, join } from "node:path";
 import { joinBackup, onlyReadingMoved, parseBackup, parseIndex, splitBackup, type Backup, type IndexData } from "./backup-format";
 import { BACKUP_README } from "./backup-readme";
+import { localRequest } from "./local-request";
 
 const exec = promisify(execFile);
 const root = () => join(process.cwd(), ".data", "github-backup");
@@ -11,12 +12,7 @@ const statusPath = () => join(process.cwd(), ".data", "backup-status.json");
 export const backupRepository = () => process.env.GLOSS_BACKUP_REPOSITORY || "";
 const run = async (command: string, args: string[], cwd = root()) => (await exec(command, args, { cwd, timeout: 60000, maxBuffer: 1024 * 1024 })).stdout.trim();
 export function localBackupRequest(request: Request, mutation = false): boolean {
-  if (process.env.VERCEL || !/^[\w.-]+\/[\w.-]+$/.test(backupRepository())) return false;
-  const host = request.headers.get("host");
-  if (!["127.0.0.1:3100", "localhost:3100"].includes(host ?? "")) return false;
-  if (request.headers.has("x-forwarded-host") && request.headers.get("x-forwarded-host") !== host) return false;
-  if (mutation && (request.headers.get("origin") !== `http://${host}` || request.headers.get("content-type") !== "application/json")) return false;
-  return true;
+  return /^[\w.-]+\/[\w.-]+$/.test(backupRepository()) && localRequest(request, mutation);
 }
 export async function backupStatus() {
   const status = JSON.parse(await readFile(statusPath(), "utf8").catch(() => "{}"));

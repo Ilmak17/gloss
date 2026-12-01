@@ -24,12 +24,16 @@ export type Turn = {
   sources?: Source[];
   error?: string;
   streaming?: boolean;
+  /** Waiting for the Codex app, which has the book's chat open. */
+  queued?: boolean;
 };
 
 export type Gloss = {
   id: string;
   /** Local question prepared for a manual conversation in Codex. */
   destination?: "codex";
+  /** Answered by Codex in the margin (lib/codex-card.ts). `chat`: the book's Codex chat, once it is known. */
+  codex?: { chat?: string };
   articleId: string;
   /** Anchored to a selection... */
   anchor?: Anchor;
@@ -197,6 +201,7 @@ export const useStore = create<State>((set, get) => ({
         for (const t of g.turns) {
           if (t.streaming) {
             t.streaming = false;
+            delete t.queued;
             if (!t.content) t.error = "Interrupted. Ask again to retry.";
           }
         }

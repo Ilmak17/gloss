@@ -8,6 +8,7 @@ import { cmp } from "@/lib/anchor";
 import { undash } from "@/lib/article";
 import { stopGloss } from "@/lib/ask";
 import { useGlosses, useHighlights, useStore, type Gloss, type Highlight, type Turn } from "@/lib/store";
+import { stopCodex } from "@/lib/codex-client";
 import { discussionQuestion } from "@/lib/discussion-options";
 import { ACTIONS } from "@/lib/actions";
 import { notesMarkdown, pairsOf } from "@/lib/export";
@@ -249,7 +250,7 @@ function GlossEntry({ g }: { g: Gloss }) {
   const blockId = g.anchor?.start.b ?? g.at;
   const n = blockId ? ix.numbers.get(blockId) : undefined;
   const challenge = discussionQuestion(g.question ?? "").mode === "challenge";
-  const label = challenge ? "Challenge" : g.destination === "codex" ? "For Codex" : !g.anchor ? "Whole text" : g.action === "ask" ? undefined : ACTIONS[g.action].label;
+  const label = challenge ? "Challenge" : g.codex ? "Codex" : g.destination === "codex" ? "For Codex" : !g.anchor ? "Whole text" : g.action === "ask" ? undefined : ACTIONS[g.action].label;
   const go = () => {
     setUI({ activeGloss: g.id, notebookOpen: false });
     if (blockId) jumpToBlock(blockId);
@@ -300,6 +301,7 @@ function GlossEntry({ g }: { g: Gloss }) {
         data-tip="Delete"
         onClick={() => {
           stopGloss(g.id);
+          stopCodex(g.id);
           removeGloss(g.articleId, g.id);
         }}
         className="absolute right-2.5 top-2.5 grid size-7 place-items-center rounded-full text-ink-4 opacity-0 transition-opacity hover:bg-sunk hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"

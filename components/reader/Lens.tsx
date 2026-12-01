@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, Eraser, Highlighter, MessageCircle, PenLine, Play, Scale } from "lucide-react";
+import { ArrowUp, Check, Copy, Eraser, Highlighter, MessageCircle, PenLine, Play, Scale, TextQuote } from "lucide-react";
 import { isShortSelection, type Action } from "@/lib/actions";
 import { MARKERS, type Marker } from "@/lib/settings";
 import { anchorToRange, selectionToAnchor } from "@/lib/anchor";
+import { codexHere, startCodexCard } from "@/lib/codex-client";
 import { composeDiscussionQuestion } from "@/lib/discussion-options";
 import { startStudy } from "@/lib/study-draft";
 import { pauseListening, startListening, useListen } from "@/lib/listening";
@@ -27,7 +28,8 @@ const STARTERS = {
 
 /**
  * The selection lens. Select text and it appears; start typing and it becomes
- * a question box; discuss it in Codex or open a critical-reading card.
+ * a question box. Codex answers in the margin: the passage's context (C), or
+ * a question about it. Challenge opens a critical-reading card.
  */
 export type OpenHighlight = { id: string; ids?: string[]; anchor: Anchor; at: number; note?: boolean };
 
@@ -262,6 +264,13 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
         toAsk("");
         return;
       }
+      if (e.key === "c" && codexHere(ix.article)) {
+        e.preventDefault();
+        e.stopPropagation();
+        startCodexCard(ix, lens.anchor);
+        close();
+        return;
+      }
       if (e.key.length === 1 && e.key !== " ") {
         e.preventDefault();
         e.stopPropagation();
@@ -270,7 +279,7 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [lens, close, toAsk]);
+  }, [lens, close, toAsk, ix]);
 
   useEffect(() => {
     if (!removed.length) return;
@@ -294,6 +303,12 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
 
   const run = (action: Action, question?: string) => {
     startStudy(ix, { anchor: lens.anchor, action, question });
+    close();
+  };
+  /** Codex answers in the margin; where it cannot be reached, the question is prepared to take there. */
+  const ask = (question?: string) => {
+    if (!codexHere(ix.article)) { run("ask", question); return; }
+    startCodexCard(ix, lens.anchor, question);
     close();
   };
 
@@ -403,6 +418,9 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
         ) : lens.mode === "actions" ? (
           <div className="lens-actions">
             <div className="lens-reading-actions">
+              {codexHere(ix.article) && <button type="button" onClick={() => ask()} {...tipProps("What is being said, and why here")} data-tip-kbd="C" aria-keyshortcuts="C" className="lens-btn gap-1.5 px-2.5">
+                <TextQuote size={15} aria-hidden /> Context
+              </button>}
               <button type="button" onClick={() => toAsk("")} {...tipProps("Ask about this passage", "Or just start typing")} className="lens-btn gap-1.5 px-2.5">
                 <MessageCircle size={15} aria-hidden /> Ask
               </button>
@@ -472,7 +490,7 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
             onSubmit={(e) => {
               e.preventDefault();
               const q = draft.trim();
-              if (q) run("ask", q);
+              if (q) ask(q);
             }}
           >
             <div className="flex items-center gap-1.5 pl-3">
@@ -508,7 +526,7 @@ export function Lens({ rootEl, openHighlight }: { rootEl: HTMLElement | null; op
                   <button
                     key={q}
                     type="button"
-                    onClick={() => run("ask", q)}
+                    onClick={() => ask(q)}
                     className="lens-starter"
                     style={{ animationDelay: `${60 + i * 40}ms` }}
                   >

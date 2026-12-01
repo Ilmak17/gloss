@@ -23,7 +23,7 @@ import { Lens, type OpenHighlight } from "./Lens";
 import { resolveReaderMark } from "@/lib/reader-mark";
 import { ListenBar } from "./Listen";
 import { SignInNudge } from "@/components/account/SignInNudge";
-import { discussionQuestion } from "@/lib/discussion-options";
+import { isInMargin } from "@/lib/codex-card";
 import { StudyPanel } from "./StudyPanel";
 import { StudyContents } from "./StudyContents";
 import { Notebook } from "./Notebook";
@@ -199,7 +199,7 @@ function ReaderInner({ article }: { article: Article }) {
       }
     };
     for (const h of highlights) place(h.anchor, "hl", h.id, h.color, Boolean(h.note));
-    for (const g of glosses) if (g.anchor) place(g.anchor, "gloss", g.id, undefined, undefined, discussionQuestion(g.question ?? "").mode === "challenge");
+    for (const g of glosses) if (g.anchor) place(g.anchor, "gloss", g.id, undefined, undefined, isInMargin(g));
     if (pending) place(pending, "pending", "pending");
     return map;
   }, [glosses, highlights, pending, ix, article.blocks]);
@@ -451,7 +451,7 @@ function ReaderInner({ article }: { article: Article }) {
 
   /* ---------------- layout ---------------- */
 
-  const studying = !!activeGloss && !notebookOpen && discussionQuestion(glosses.find(g => g.id === activeGloss)?.question ?? "").mode !== "challenge";
+  const studying = !!activeGloss && !notebookOpen && !isInMargin(glosses.find(g => g.id === activeGloss));
 
   // A short line above the title: where this came from.
   const kicker = article.source ? article.source.split(/,|\(/)[0].trim() : article.origin === "paste" ? "Pasted text" : undefined;
