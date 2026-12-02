@@ -2257,6 +2257,9 @@ a.desk-tile:focus-visible {
 .book-progress-panel { line-height:1.6; font-size:12px; color:var(--ink-2); }
 .book-progress-panel p + p { margin-top:6px; color:var(--ink-3); }
 .book-progress-panel form { margin-top:14px; }
+.book-progress-time { margin-top:14px; padding-top:12px; border-top:1px solid var(--rule); }
+.book-reading-time { display:inline-flex; align-items:center; gap:4px; }
+.book-reading-time.is-done { color:var(--ink-2); }
 .book-progress-panel form > div { display:flex; gap:8px; margin-top:6px; }
 .book-progress-panel input { width:100%; min-width:0; padding:6px 10px; border:1px solid var(--rule); border-radius:6px; }
 .book-progress-panel form button { width:auto; padding:0 12px; border-radius:6px; background:var(--bg-sunk); }
@@ -2285,7 +2288,8 @@ a.desk-tile:focus-visible {
   .book-footer { left:12px; right:12px; }
   .book-footer-return { bottom:auto; }
   .book-footer-return button { font-size:0; gap:0; width:28px; padding:0; justify-content:center; }
-  .book-footer .book-page-trigger { max-width:45vw; }
+  /* Room for the chapter, pages left and today's reading between the page buttons. */
+  .book-footer .book-page-trigger { max-width:calc(100vw - 150px); }
   /* Icon only, so it stays clear of the page buttons. */
   .margin-note-chip { right:12px; width:36px; height:36px; padding:0; justify-content:center; border-radius:50%; }
   .margin-note-chip-label { display:none; }

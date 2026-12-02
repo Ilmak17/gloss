@@ -63,6 +63,7 @@ import { Lens, type OpenHighlight } from "./Lens";
 import { Peek } from "./Overlays";
 import { ChapterRecap } from "./ChapterRecap";
 import { SittingRecall } from "./SittingRecall";
+import { ReadingTimePanel, TodayTime, useReadingTimer } from "./ReadingTime";
 import { lastSitting, sittingStart } from "@/lib/sitting";
 import { pageDots, type ChallengeDot } from "@/lib/challenge-dots";
 
@@ -76,6 +77,7 @@ export function BookReader({ article }: { article: Article }) {
   const ix = useMemo(() => indexArticle(article), [article]);
   const chapters = useMemo(() => bookChapters(article), [article]);
   const lang = useMemo(() => readingLang(article), [article]);
+  useReadingTimer();
   const saved = useRef(useStore.getState().progress[article.id]);
   const point = useRef<Point>({
     b: saved.current?.block ?? article.blocks[0]?.id ?? "",
@@ -750,10 +752,11 @@ export function BookReader({ article }: { article: Article }) {
           {!returnPoint && status !== "idle" && !follow && audioBlock && <button className="book-voice-return" onClick={backToVoice}><Headphones size={13} aria-hidden /> Back to the voice</button>}
           {/* Pages left in the chapter stay true across font and window changes; book page numbers do not. */}
           <Popover label="Reading progress" description={`${chapters[chapter]?.title}, ${pagesLeft}`} triggerClass="book-page-trigger" width={280}
-            trigger={<><span className="book-page-title">{chapters[chapter]?.title}</span><span>&nbsp;· {pagesLeft}</span></>}>
+            trigger={<><span className="book-page-title">{chapters[chapter]?.title}</span><span>&nbsp;· {pagesLeft}&nbsp;·&nbsp;</span><TodayTime /></>}>
             {(close) => <div className="book-progress-panel">
               <p>{pct > 0 && pct < .01 ? "Less than 1" : Math.round(pct*100)}% into the book{globalPage ? ` · page ${globalPage} of ${totalPages}` : ""}</p>
               <p>{chapters[chapter]?.title} · Page {page+1} of {pages}</p>
+              <div className="book-progress-time"><ReadingTimePanel /></div>
               {pageCounts ? <form onSubmit={e=>{
                 e.preventDefault();
                 const at=locateBookPage(pageCounts,Number(pageInput));
